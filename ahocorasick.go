@@ -201,6 +201,10 @@ func (r Replacer) ReplaceAllFunc(haystack string, f func(match Match) (string, b
 			str.WriteString(haystack[start:])
 			return str.String()
 		}
+		// Skip matches that overlap with previously processed matches
+		if match.Start() < start {
+			continue
+		}
 		str.WriteString(haystack[start:match.Start()])
 		str.WriteString(replaceWith[i])
 		start = match.Start() + match.len

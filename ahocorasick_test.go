@@ -234,6 +234,82 @@ func TestAhoCorasick_ReplaceAllFunc(t *testing.T) {
 	}
 }
 
+// Test that ReplaceAll handles overlapping matches correctly.
+// When patterns overlap, the first match wins and subsequent overlapping matches are skipped.
+// This was previously causing a panic: "slice bounds out of range" in ReplaceAllFunc.
+func TestAhoCorasick_ReplaceAllOverlappingMatches(t *testing.T) {
+	// Patterns where one is a suffix of another - "wise" is suffix of "samwise"
+	patterns := []string{"samwise", "wise"}
+	replaceWith := []string{"SAMWISE", "WISE"}
+	haystack := "samwise is wise"
+	expected := "SAMWISE is WISE" // "wise" at position 3-7 is skipped (overlaps with "samwise")
+
+	builder := NewAhoCorasickBuilder(Opts{
+		MatchKind: StandardMatch,
+		DFA:       false,
+	})
+	ac := builder.Build(patterns)
+	r := NewReplacer(ac)
+
+	result := r.ReplaceAll(haystack, replaceWith)
+	if result != expected {
+		t.Errorf("NFA: Expected %q, got %q", expected, result)
+	}
+
+	// Also test with DFA
+	builderDFA := NewAhoCorasickBuilder(Opts{
+		MatchKind: StandardMatch,
+		DFA:       true,
+	})
+	acDFA := builderDFA.Build(patterns)
+	rDFA := NewReplacer(acDFA)
+	resultDFA := rDFA.ReplaceAll(haystack, replaceWith)
+	if resultDFA != expected {
+		t.Errorf("DFA: Expected %q, got %q", expected, resultDFA)
+	}
+}
+
+// Test that ReplaceAll handles overlapping matches with multi-byte UTF-8 characters.
+func TestAhoCorasick_ReplaceAllOverlappingMultiByte(t *testing.T) {
+	// German umlauts (2-byte UTF-8) - "er" is suffix of "über"
+	patterns := []string{"über", "er"}
+	replaceWith := []string{"UBER", "ER"}
+	haystack := "über alles"
+	expected := "UBER alles" // "er" at position 3-5 is skipped (overlaps with "über")
+
+	builder := NewAhoCorasickBuilder(Opts{
+		MatchKind: StandardMatch,
+		DFA:       false,
+	})
+	ac := builder.Build(patterns)
+	r := NewReplacer(ac)
+
+	result := r.ReplaceAll(haystack, replaceWith)
+	if result != expected {
+		t.Errorf("Expected %q, got %q", expected, result)
+	}
+}
+
+// Test ReplaceAll with multiple overlapping patterns
+func TestAhoCorasick_ReplaceAllMultipleOverlaps(t *testing.T) {
+	patterns := []string{"abab", "bab", "ab"}
+	replaceWith := []string{"X", "Y", "Z"}
+	haystack := "ababab"
+
+	builder := NewAhoCorasickBuilder(Opts{
+		MatchKind: StandardMatch,
+		DFA:       false,
+	})
+	ac := builder.Build(patterns)
+	r := NewReplacer(ac)
+
+	// Should not panic - overlapping matches are skipped
+	result := r.ReplaceAll(haystack, replaceWith)
+	if len(result) == 0 {
+		t.Error("Expected non-empty result")
+	}
+}
+
 var acsNFA []Replacer
 
 func init() {
